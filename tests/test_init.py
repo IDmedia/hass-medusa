@@ -93,3 +93,31 @@ async def test_old_images_are_removed(hass: HomeAssistant, medusa) -> None:
     await hass.async_block_till_done()
     assert not (folder / "tvdb99-poster.jpg").exists()
     assert (folder / "keep-me.txt").exists()
+
+
+async def test_two_servers_keep_their_own_images(hass: HomeAssistant, medusa) -> None:
+    """A second server gets its own image folder, so neither deletes the other's."""
+    for host in ("nas", "nas2"):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_USER}
+        )
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**USER_INPUT, "host": host}
+        )
+        await hass.async_block_till_done()
+
+    first, second = hass.config_entries.async_entries(DOMAIN)
+    assert first.data["folder"] == "medusa"
+    assert second.data["folder"] == "medusa_2"
+    data = hass.states.get("sensor.medusa_2").attributes["data"]
+    assert (
+        data[1]["poster"] == "/local/custom-lovelace/medusa_2/images/tvdb12-poster.jpg"
+    )
+
+    # The second server's schedule has other shows; the first keeps its images.
+    medusa.return_value = {"soon": []}
+    await second.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    images = Path(hass.config.path("www/custom-lovelace"))
+    assert (images / "medusa/images/tvdb12-poster.jpg").exists()
+    assert not (images / "medusa_2/images/tvdb12-poster.jpg").exists()

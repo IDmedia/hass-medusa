@@ -92,6 +92,22 @@ class MedusaConfigFlow(ConfigFlow, domain=DOMAIN):
             return "unknown"
         return None
 
+    def _free_folder(self, wanted: str) -> str:
+        """Return `wanted`, or `wanted_2`, `wanted_3` ... if another entry uses it.
+
+        Each entry deletes images in its folder that aren't in its own schedule,
+        so two entries must never share one.
+        """
+        used = {
+            entry.data.get(CONF_FOLDER, DEFAULT_NAME)
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+        }
+        folder, number = wanted, 2
+        while folder in used:
+            folder = f"{wanted}_{number}"
+            number += 1
+        return folder
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -109,7 +125,7 @@ class MedusaConfigFlow(ConfigFlow, domain=DOMAIN):
             if not (error := await self._async_test(user_input)):
                 return self.async_create_entry(
                     title="Medusa",
-                    data={**user_input, CONF_FOLDER: DEFAULT_NAME},
+                    data={**user_input, CONF_FOLDER: self._free_folder(DEFAULT_NAME)},
                     options={CONF_SORT: DEFAULT_SORT},
                 )
             errors["base"] = error
@@ -120,13 +136,14 @@ class MedusaConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_import(self, import_data: dict[str, Any]) -> ConfigFlowResult:
         """Import a sensor from configuration.yaml."""
+        name = import_data.get(CONF_NAME, DEFAULT_NAME)
         data = {
             CONF_HOST: import_data[CONF_HOST],
             CONF_PORT: int(import_data[CONF_PORT]),
             CONF_SSL: import_data.get(CONF_PROTOCOL, "http").lower() == "https",
             CONF_WEB_ROOT: import_data.get(CONF_WEB_ROOT, ""),
             CONF_API_KEY: import_data[CONF_TOKEN],
-            CONF_FOLDER: import_data.get(CONF_NAME, DEFAULT_NAME),
+            CONF_FOLDER: name,
         }
         self._async_abort_entries_match(
             {
@@ -135,9 +152,11 @@ class MedusaConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_WEB_ROOT: data[CONF_WEB_ROOT],
             }
         )
+        # Keeps the folder of the YAML setup, unless another entry already uses it.
+        data[CONF_FOLDER] = self._free_folder(name)
         # Not tested: Medusa may be down right now; setup will retry.
         return self.async_create_entry(
-            title=data[CONF_FOLDER],
+            title=name,
             data=data,
             options={CONF_SORT: import_data.get(CONF_SORT, DEFAULT_SORT)},
         )
