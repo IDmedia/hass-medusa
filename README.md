@@ -22,7 +22,7 @@ Go to **Settings > Devices & services > Add integration** and pick **Medusa**. E
 
 Click **Configure** on the integration to sort the shows by name or air date. Use **Reconfigure** to change the connection later. If Medusa rejects the API key, Home Assistant asks for a new one.
 
-The sensor (`sensor.medusa`) works with the [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card) and [Flex Table](https://github.com/custom-cards/flex-table-card). Images are stored in `www/custom-lovelace/medusa/images/`.
+The sensor (`sensor.medusa`) works with the [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card) and [Flex Table](https://github.com/custom-cards/flex-table-card). Images are stored in `www/custom-lovelace/medusa/images/`. The sensor updates every 10 minutes.
 
 ## Migrating from YAML
 You don't need to do anything right away. On the next restart, your `sensor: - platform: medusa` setup is imported into the UI. The sensor keeps its entity id (`sensor.<name>`), and images stay in the same folder (`www/custom-lovelace/<name>/images/`), so your cards keep working. Then remove the YAML entry and restart to clear the repair notice.
