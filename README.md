@@ -10,30 +10,25 @@ A Home Assistant sensor that pulls the latest upcoming TV shows from Medusa. Thi
 3. Restart Home Assistant
 
 ## Configuration
-The sensor is compatible with [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card) and [Flex Table](https://github.com/custom-cards/flex-table-card) so you may install either depending on your preferences.
+Go to **Settings > Devices & services > Add integration** and pick **Medusa**. Enter:
 
-| Key | Default | Required | Description
-| --- | --- | --- | ---
-| token | | yes | Your Medusa token (Config > General > Interface > API Key > Generate)
-| name | medusa | no | Name of the sensor.
-| host | localhost | no | The host which Medusa is running on.
-| port | 8081 | no | The port which Medusa is running on.
-| protocol | http | no | The HTTP protocol used by Medusa.
-| sort | name | no | Parameter to sort TV Shows **[date, name]**
-| webroot |  | no | WebRoot parameter if you change it in config.ini (Syntax : **/newWebRoot**)
+| Field | Default | Description
+| --- | --- | ---
+| Host | localhost | The host Medusa runs on.
+| Port | 8081 | The port Medusa runs on.
+| Uses HTTPS | off | Turn on if Medusa is served over HTTPS.
+| Web root | | Only if you changed `web_root` in Medusa's config.ini (for example `/medusa`).
+| API key | | Medusa: Config > General > Interface > API Key > Generate.
+
+Click **Configure** on the integration to sort the shows by name or air date. Use **Reconfigure** to change the connection later. If Medusa rejects the API key, Home Assistant asks for a new one.
+
+The sensor (`sensor.medusa`) works with the [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card) and [Flex Table](https://github.com/custom-cards/flex-table-card). Images are stored in `www/custom-lovelace/medusa/images/`.
+
+## Migrating from YAML
+You don't need to do anything right away. On the next restart, your `sensor: - platform: medusa` setup is imported into the UI. The sensor keeps its entity id (`sensor.<name>`), and images stay in the same folder (`www/custom-lovelace/<name>/images/`), so your cards keep working. Then remove the YAML entry and restart to clear the repair notice.
 
 ## Example
 ![Screenshot](screenshot.png "Screenshot")  
-Add the following to your `configuration.yaml`:
-```
-sensor:
-  - platform: medusa
-    name: medusa
-    host: !secret medusa_host
-    token: !secret medusa_token
-    sort: date
-```
-
 Add the following to your `lovelace.yaml`:
 ```
 - type: 'custom:flex-table-card'

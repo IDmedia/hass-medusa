@@ -1,190 +1,126 @@
-"""Platform for sensor integration."""
-import os
-import re
-import json
+"""Sensor of the Medusa integration."""
+
+from __future__ import annotations
+
 import logging
-import requests
+from typing import Any
+
+from homeassistant.components.sensor import (
+    PLATFORM_SCHEMA as SENSOR_PLATFORM_SCHEMA,
+    SensorEntity,
+)
+from homeassistant.config_entries import SOURCE_IMPORT
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_PROTOCOL,
+    CONF_TOKEN,
+)
+from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN, HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    AddEntitiesCallback,
+)
+from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 import voluptuous as vol
-from datetime import datetime
-from homeassistant.helpers.entity import Entity
-import homeassistant.helpers.config_validation as cv
-from homeassistant.components.switch import PLATFORM_SCHEMA
-from homeassistant.const import (CONF_NAME, CONF_PORT, CONF_TOKEN, CONF_HOST, CONF_PROTOCOL)
+
+from .const import (
+    CONF_SORT,
+    CONF_WEB_ROOT,
+    DEFAULT_HOST,
+    DEFAULT_NAME,
+    DEFAULT_PORT,
+    DEFAULT_SORT,
+    DOMAIN,
+)
+from .coordinator import MedusaConfigEntry, MedusaCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-DEFAULT_NAME = "medusa"
-DEFAULT_HOST = "localhost"
-DEFAULT_PROTO = "http"
-DEFAULT_PORT = "8081"
-DEFAULT_SORTING = "name"
-CONF_SORTING = "sort"
-CONF_WEB_ROOT = "webroot"
-DEFAULT_WEB_ROOT = ""
 
-PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
-    vol.Required(CONF_TOKEN): cv.string,
-    vol.Optional(CONF_PORT, default=DEFAULT_PORT): cv.string,
-    vol.Optional(CONF_HOST, default=DEFAULT_HOST): cv.string,
-    vol.Optional(CONF_PROTOCOL, default=DEFAULT_PROTO): cv.string,
-    vol.Optional(CONF_NAME, default=DEFAULT_NAME): cv.string,
-    vol.Optional(CONF_SORTING, default=DEFAULT_SORTING): cv.string,
-    vol.Optional(CONF_WEB_ROOT, default=DEFAULT_WEB_ROOT): cv.string
-})
+# Only used to import a YAML setup into a config entry.
+PLATFORM_SCHEMA = SENSOR_PLATFORM_SCHEMA.extend(
+    {
+        vol.Required(CONF_TOKEN): cv.string,
+        vol.Optional(CONF_PORT, default=DEFAULT_PORT): cv.port,
+        vol.Optional(CONF_HOST, default=DEFAULT_HOST): cv.string,
+        vol.Optional(CONF_PROTOCOL, default="http"): vol.In(["http", "https"]),
+        vol.Optional(CONF_NAME, default=DEFAULT_NAME): cv.string,
+        vol.Optional(CONF_SORT, default=DEFAULT_SORT): vol.In(["name", "date"]),
+        vol.Optional(CONF_WEB_ROOT, default=""): cv.string,
+    }
+)
 
 
-def setup_platform(hass, config, add_entities, discovery_info=None):
-    add_entities([MedusaSensor(config, hass)], True)
+async def async_setup_platform(
+    hass: HomeAssistant,
+    config: ConfigType,
+    async_add_entities: AddEntitiesCallback,
+    discovery_info: DiscoveryInfoType | None = None,
+) -> None:
+    """Import a YAML setup into a config entry."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_IMPORT}, data=dict(config)
+    )
+    if (
+        result["type"] is FlowResultType.CREATE_ENTRY
+        or result.get("reason") == "already_configured"
+    ):
+        ir.async_create_issue(
+            hass,
+            HOMEASSISTANT_DOMAIN,
+            f"deprecated_yaml_{DOMAIN}",
+            is_fixable=False,
+            issue_domain=DOMAIN,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="deprecated_yaml",
+            translation_placeholders={"domain": DOMAIN, "integration_title": "Medusa"},
+        )
+    else:
+        _LOGGER.warning("Could not import the YAML setup of %s: %s", DOMAIN, result)
 
 
-class MedusaSensor(Entity):
-    """Representation of a Sensor."""
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: MedusaConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the Medusa sensor."""
+    async_add_entities([MedusaUpcomingSensor(entry.runtime_data, entry)])
 
-    def __init__(self, config, hass):
-        self._state = None
-        self._name = config.get(CONF_NAME)
-        self.token = config.get(CONF_TOKEN)
-        self.host = config.get(CONF_HOST)
-        self.protocol = config.get(CONF_PROTOCOL)
-        self.port = config.get(CONF_PORT)
-        self.base_dir = str(hass.config.path()) + '/'
-        self.data = None
-        self.sort = config.get(CONF_SORTING)
-        self.web_root = config.get(CONF_WEB_ROOT)
+
+class MedusaUpcomingSensor(CoordinatorEntity[MedusaCoordinator], SensorEntity):
+    """Upcoming episodes, in the format of the Upcoming Media Card."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_icon = "mdi:television-classic"
+    # The list of episodes is large and only useful right now.
+    _unrecorded_attributes = frozenset({"data"})
+
+    def __init__(
+        self, coordinator: MedusaCoordinator, entry: MedusaConfigEntry
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator)
+        self._attr_unique_id = entry.entry_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer="Medusa",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
     @property
-    def name(self):
-        """Return the name of the sensor."""
-        return self._name
+    def native_value(self) -> str:
+        """Return "success", as the YAML version of this sensor did."""
+        return "success"
 
     @property
-    def state(self):
-        """Return the state of the sensor."""
-        return self._state
-
-    @property
-    def extra_state_attributes(self):
-        """Return the state attributes."""
-        return self.data
-
-    def update(self):
-        attributes = {}
-        card_json = []
-        card_shows = []
-        init = {}
-        """Initialized JSON Object"""
-        init['title_default'] = '$title'
-        init['line1_default'] = '$episode'
-        init['line2_default'] = '$release'
-        init['line3_default'] = '$number - $rating - $runtime'
-        init['line4_default'] = '$genres'
-        init['icon'] = 'mdi:eye-off'
-        card_json.append(init)
-
-        tv_shows = self.get_infos(self.protocol, self.host, self.port, self.web_root, self.token, 'schedule')
-
-        directory = "{0}/www/custom-lovelace/{1}/images/".format(self.base_dir, self._name)
-        if not os.path.exists(directory):
-            os.makedirs(directory)
-        regex_img = re.compile(r'\d+-(fanart|poster|banner)\.jpg')
-        lst_images = list(filter(regex_img.search,
-                                 os.listdir(directory)))
-        del_images = list(filter(regex_img.search,
-                                 os.listdir(directory)))  
-
-        for category in tv_shows:
-            for show in tv_shows.get(category):
-                
-                airdate_str = show["airdate"] + ' ' + show["airs"]
-                airdate_dt = datetime.strptime(airdate_str, "%Y-%m-%d %A %I:%M %p")
-                airdate = airdate_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-                
-                number = "S" + str(show["season"]).zfill(2) + "E" + str(show["episode"]).zfill(2)
-                
-                banner = "{0}-banner.jpg".format(show["showSlug"])
-                fanart = "{0}-fanart.jpg".format(show["showSlug"])
-                poster = "{0}-poster.jpg".format(show["showSlug"])
-                
-                card_items = {}
-                card_items["airdate"] = airdate
-                card_items["number"] = number
-                card_items["category"] = category
-                card_items["studio"] = show["network"]
-                card_items["title"] = show["showName"]
-                card_items["episode"] = show["epName"]
-                card_items["release"] = show["airdate"]
-                card_items["runtime"] = show["runtime"]
-                card_items["poster"] = self.add_poster(lst_images, directory, poster, show["showSlug"], card_items, del_images)
-                card_items["fanart"] = self.add_fanart(lst_images, directory, fanart, show["showSlug"], card_items, del_images)
-                card_items["banner"] = self.add_banner(lst_images, directory, banner, show["showSlug"], card_items, del_images)                
-                card_shows.append(card_items)
-
-        if self.sort == "date":
-            card_shows.sort(key=lambda x: x.get("airdate"))
-        card_json = card_json + card_shows
-        attributes["data"] = card_json
-        self._state = "success"
-        self.data = attributes
-        self.delete_old_tvshows(del_images, directory)
-
-    def get_infos(self, proto, host, port, web_root, token, cmd):
-        url = "{0}://{1}:{2}{3}/api/v2/{5}/?category[]=soon&category[]=today&api_key={4}".format(
-            proto, host, port, web_root, token, cmd)
-        ifs_shows = requests.get(url).json()
-        return ifs_shows
-
-    def add_poster(self, lst_images, directory, poster, id, card_items, del_images):
-        if poster in lst_images:
-            if poster in del_images:
-               del_images.remove(poster)
-
-        else:
-            img_data = requests.get("{0}://{1}:{2}{3}/api/v2/series/{5}/asset/posterThumb?api_key={4}".format(self.protocol, self.host, self.port, self.web_root, self.token, id))
-            if not img_data.status_code.__eq__(200):
-                _LOGGER.error(card_items)
-                return ""
-
-            try:
-                open(directory + poster, 'wb').write(img_data.content)
-            except IOError:
-                _LOGGER.error("Unable to create file.")
-        return "/local/custom-lovelace/{0}/images/{1}".format(self._name, poster)
-
-    def add_fanart(self, lst_images, directory, fanart, id, card_items, del_images):
-        if fanart in lst_images:
-            if fanart in del_images:
-               del_images.remove(fanart)
-        else:
-            img_data = requests.get("{0}://{1}:{2}{3}/api/v2/series/{5}/asset/fanart?api_key={4}".format(self.protocol, self.host, self.port, self.web_root, self.token, id))
-            
-            if not img_data.status_code.__eq__(200):
-                return ""
-
-            try:
-                open(directory + fanart, 'wb').write(img_data.content)
-            except IOError:
-                _LOGGER.error("Unable to create file.")
-        return "/local/custom-lovelace/{0}/images/{1}".format(self._name, fanart)
-
-    def add_banner(self, lst_images, directory, banner, id, card_items, del_images):
-        if banner in lst_images:
-            if banner in del_images:
-               del_images.remove(banner)
-        else:
-            img_data = requests.get("{0}://{1}:{2}{3}/api/v2/series/{5}/asset/banner?api_key={4}".format(self.protocol, self.host, self.port, self.web_root, self.token, id))
-            _LOGGER.debug(img_data)
-            if not img_data.status_code.__eq__(200):
-                return ""
-
-            try:
-                open(directory + banner, 'wb').write(img_data.content)
-            except IOError:
-                _LOGGER.error("Unable to create file.")
-        return "/local/custom-lovelace/{0}/images/{1}".format(self._name, banner)
-        
-    def delete_old_tvshows(self, del_images, directory):
-        for img in del_images:
-            try:
-                os.remove(directory + img)
-                _LOGGER.info("Delete finished tv show images")
-            except IOError:
-                _LOGGER.error("Unable to delete file.")
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the episodes."""
+        return {"data": self.coordinator.data}

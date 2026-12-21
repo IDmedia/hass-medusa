@@ -1,0 +1,69 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Medusa",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "ssl": "Uses HTTPS",
+          "webroot": "Web root",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "webroot": "Only if you changed web_root in Medusa's config.ini, for example /medusa.",
+          "api_key": "In Medusa: Config > General > Interface > API Key > Generate."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Medusa",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "ssl": "Uses HTTPS",
+          "webroot": "Web root",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "webroot": "Only if you changed web_root in Medusa's config.ini, for example /medusa.",
+          "api_key": "In Medusa: Config > General > Interface > API Key > Generate."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Medusa API key",
+        "description": "Medusa rejected the API key. Enter a new one.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to Medusa.",
+      "invalid_auth": "Medusa rejected the API key.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This Medusa server is already configured.",
+      "reauth_successful": "The API key was updated.",
+      "reconfigure_successful": "Medusa was reconfigured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Medusa options",
+        "data": {
+          "sort": "Sort shows by"
+        }
+      }
+    }
+  },
+  "selector": {
+    "sort": {
+      "options": {
+        "name": "Name",
+        "date": "Air date"
+      }
+    }
+  }
+}
